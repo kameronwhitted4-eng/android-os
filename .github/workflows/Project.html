@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Android 17 (API 37) — Virtual OS</title>
+<style>
+  :root {
+    --hue: 215;
+    --sat: 78%;
+    --accent: hsl(var(--hue), var(--sat), 60%);
+    --accent-soft: hsla(var(--hue), var(--sat), 60%, 0.25);
+    --accent-bg: hsl(var(--hue), 35%, 14%);
+    --glass-bg: rgba(20, 27, 42, 0.74);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --text-main: #f8fafc;
+    --text-dim: #94a3b8;
+    --brightness: 1;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 20% 20%, #1e293b, #090d16 75%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+    color: var(--text-main);
+    overflow: hidden;
+  }
+
+  /* Phone Chassis */
+  .phone-frame {
+    width: 400px;
+    height: 830px;
+    max-height: 96vh;
+    border-radius: 48px;
+    border: 11px solid #1f242d;
+    box-shadow:
+      0 30px 80px rgba(0, 0, 0, 0.75),
+      inset 0 0 0 2px rgba(255, 255, 255, 0.12);
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(155deg, hsl(var(--hue), 55%, 24%), var(--accent-bg) 55%, #090d16);
+    display: flex;
+    flex-direction: column;
+    filter: brightness(var(--brightness));
+    transition: background 0.3s ease;
+  }
+
+  /* Camera Punch Hole */
+  .camera-cutout {
+    position: absolute;
+    top: 11px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #05070a;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    z-index: 60;
+    pointer-events: none;
+  }
+
+  /* Android 17 Split Status Bar */
+  .status-bar {
+    height: 38px;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    z-index: 50;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.32), transparent);
+  }
+
+  .status-left, .status-right {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    padding: 0 4px;
+    border-radius: 10px;
+  }
+
+  .status-left:hover, .status-right:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .gps-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 8px #22c55e;
+    display: none;
+  }
+
+  .gps-dot.active {
+    display: inline-block;
+  }
+
+  /* Android 17 Frosted-Glass Split Shades */
+  .shade-panel {
+    position: absolute;
+    top: 42px;
+    left: 12px;
+    right: 12px;
+    background: var(--glass-bg);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid var(--glass-border);
+    border-radius: 28px;
+    padding: 16px;
+    z-index: 45;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+    transform: translateY(-16px) scale(0.97);
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .shade-panel.open {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .shade-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .qs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .qs-tile {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+
+  .qs-tile.active {
+    background: var(--accent);
+    color: #08101e;
+    font-weight: 600;
+  }
+
+  .qs-tile-sub {
+    font-size: 11px;
+    opacity: 0.78;
+  }
+
+  .brightness-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 10px 14px;
+    border-radius: 16px;
+  }
+
+  .brightness-row input {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+
+  .notif-item {
+    background: rgba(255, 255, 255, 0.07);
+    border-radius: 16px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+
+  /* Home Screen & At-a-Glance Widget */
+  .home-screen {
+    flex: 1;
+    padding: 12px 20px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow-y: auto;
+  }
+
+  .glance-widget {
+    background: rgba(255, 255, 255, 0.09);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 26px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  .glance-clock {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.05;
+  }
+
+  .glance-meta {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 3px;
+  }
+
+  .glance-pill {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    color: var(--text-main);
+    padding: 7px 11px;
+    border-radius: 16px;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: right;
+  }
+
+  /* App Grid */
+  .app-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px 10px;
+    align-content: start;
+  }
+
+  .app-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .app-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 19px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 25px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+  }
+
+  .app-item:hover .app-icon {
+    transform: translateY(-2px) scale(1.05);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.4);
+  }
+
+  .app-name {
+    font-size: 11px;
+    text-align: center;
+    color: #e2e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 72px;
+  }
+
+  /* Pixel Search Bar & Dock */
+  .search-pill {
+    margin: 10px 0 8px;
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 24px;
+    padding: 9px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #cbd5e1;
+    cursor: pointer;
+  }
+
+  .dock {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    padding: 8px 6px 2px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 26px;
+  }
+
+  /* Active App Window */
+  .app-window {
+    position: absolute;
+    top: 38px;
+    left: 0;
+    right: 0;
+    bottom: 26px;
+    background: #0f172a;
+    z-index: 30;
+    display: none;
+    flex-direction: column;
+    animation: appOpen 0.18s ease-out;
+  }
+
+  .app-window.open {
+    display: flex;
+  }
+
+  @keyframes appOpen {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  .app-topbar {
+    height: 46px;
+    padding: 0 14px;
+    background: rgba(15, 23, 42, 0.95);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 700;
+    font-size: 15px;
+  }
+
+  .bubble-btn {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    color: var(--text-main);
+    border-radius: 12px;
+    padding: 4px 9px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .app-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    user-select: text;
+  }
+
+  /* Floating App Bubble Window (Android 17 Feature) */
+  .floating-bubble-icon {
+    position: absolute;
+    right: 14px;
+    top: 120px;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #08101e;
+    font-size: 24px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+    border: 2px solid white;
+    cursor: grab;
+    z-index: 42;
+  }
+
+  .floating-bubble-icon.visible {
+    display: flex;
+  }
+
+  .bubble-popup {
+    position: absolute;
+    top: 180px;
+    left: 22px;
+    right: 22px;
+    height: 360px;
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--accent);
+    border-radius: 26px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    z-index: 41;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .bubble-popup.open {
+    display: flex;
+  }
+
+  /* Gesture Navigation Bar */
+  .nav-bar {
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    cursor: pointer;
+  }
+
+  .nav-pill {
+    width: 124px;
+    height: 4px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.82);
+    transition: width 0.15s;
+  }
+
+  .nav-bar:hover .nav-pill {
+    width: 144px;
+    background: var(--accent);
+  }
+
+  /* Shared App Controls */
+  .card {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 18px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+
+  .btn {
+    background: var(--accent);
+    color: #07101f;
+    border: none;
+    border-radius: 12px;
+    padding: 8px 13px;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.12);
+    color: white;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .input-field {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: white;
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-size: 13px;
+    outline: none;
+  }
+
+  .map-frame {
+    width: 100%;
+    height: 250px;
+    border: 0;
+    border-radius: 16px;
+    background: #1e293b;
+  }
+
+  .calc-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .calc-btn {
+    padding: 15px;
+    border-radius: 16px;
+    border: none;
+    font-size: 16px;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+    cursor: pointer;
+  }
+
+  .calc-btn.op {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+</style>
+</head>
+<body>
+
+<div class="phone-frame" id="phone">
+  <div class="camera-cutout"></div>
+
+  <!-- Android 17 Split Status Bar -->
+  <div class="status-bar">
+    <div class="status-left" onclick="toggleShade('notif')" title="Tap for Notifications">
+      <span id="sb-time">16:45</span>
+      <span>• A17</span>
+      <span class="gps-dot" id="gps-dot" title="Real-Time GPS Active"></span>
+    </div>
+    <div class="status-right" onclick="toggleShade('qs')" title="Tap for Quick Settings">
+      <span id="sb-wifi">Wi-Fi</span>
+      <span>5G</span>
+      <span>98%</span>
+    </div>
+  </div>
+
+  <!-- Notifications Shade (Left Split) -->
+  <div class="shade-panel" id="notif-shade">
+    <div class="shade-header">
+      <span>Notifications</span>
+      <button class="btn-secondary" style="padding:3px 8px;font-size:11px;" onclick="clearNotifs()">Clear</button>
+    </div>
+    <div id="notif-list">
+      <div class="notif-item">
+        <strong>Android System • API 37</strong>
+        <div style="opacity:0.8;margin-top:2px;">Welcome to Android 17! Long-press any app or tap 🫧 Bubble to float windows.</div>
+      </div>
+      <div class="notif-item">
+        <strong>Google Play Store</strong>
+        <div style="opacity:0.8;margin-top:2px;">All apps & games are 100% FREE ($0.00) on this build.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Settings Shade (Right Split) -->
+  <div class="shade-panel" id="qs-shade">
+    <div class="shade-header">
+      <span>Quick Settings</span>
+      <span style="font-size:11px;color:var(--accent);">Android 17</span>
+    </div>
+    <div class="qs-grid">
+      <div class="qs-tile active" id="qs-wifi" onclick="toggleQS('wifi')">
+        <span>📶</span>
+        <div>
+          <div style="font-size:12px;">Internet</div>
+          <div class="qs-tile-sub" id="qs-wifi-sub">Pixel_5G</div>
+        </div>
+      </div>
+      <div class="qs-tile" id="qs-gps" onclick="toggleLocationGPS()">
+        <span>📍</span>
+        <div>
+          <div style="font-size:12px;">Location GPS</div>
+          <div class="qs-tile-sub" id="qs-gps-sub">Tap to Lock</div>
+        </div>
+      </div>
+      <div class="qs-tile active" id="qs-auracast" onclick="toggleQS('auracast')">
+        <span>🎧</span>
+        <div>
+          <div style="font-size:12px;">Auracast</div>
+          <div class="qs-tile-sub" id="qs-auracast-sub">LE Audio On</div>
+        </div>
+      </div>
+      <div class="qs-tile" id="qs-torch" onclick="toggleQS('torch')">
+        <span>🔦</span>
+        <div>
+          <div style="font-size:12px;">Flashlight</div>
+          <div class="qs-tile-sub" id="qs-torch-sub">Off</div>
+        </div>
+      </div>
+    </div>
+    <div class="brightness-row">
+      <span>☀️</span>
+      <input type="range" min="0.55" max="1.15" step="0.05" value="1" oninput="document.documentElement.style.setProperty('--brightness', this.value)" />
+    </div>
+  </div>
+
+  <!-- Home Screen -->
+  <div class="home-screen" id="home-screen" onclick="closeShades()">
+    <div>
+      <!-- At a Glance Widget -->
+      <div class="glance-widget" onclick="openApp('maps')">
+        <div>
+          <div class="glance-clock" id="home-clock">16:45</div>
+          <div class="glance-meta" id="home-date">Thu, Dec 3 • Android 17</div>
+        </div>
+        <div class="glance-pill" id="home-loc-pill">
+          📍 Live Map<br><span style="font-weight:400;font-size:10px;" id="home-coords">Tap for Real GPS</span>
+        </div>
+      </div>
+
+      <!-- Dynamic App Grid -->
+      <div class="app-grid" id="app-grid"></div>
+    </div>
+
+    <div>
+      <!-- Google Search Bar -->
+      <div class="search-pill" onclick="openApp('chrome')">
+        <span>🔍 Search web or apps...</span>
+        <span style="color:var(--accent);font-weight:700;">G</span>
+      </div>
+
+      <!-- Bottom Dock -->
+      <div class="dock">
+        <div class="app-item" onclick="openApp('phone')">
+          <div class="app-icon" style="background:rgba(34,197,94,0.25);">📞</div>
+          <div class="app-name">Phone</div>
+        </div>
+        <div class="app-item" onclick="openApp('messages')">
+          <div class="app-icon" style="background:rgba(59,130,246,0.25);">💬</div>
+          <div class="app-name">Messages</div>
+        </div>
+        <div class="app-item" onclick="openApp('chrome')">
+          <div class="app-icon" style="background:rgba(234,179,8,0.25);">🌐</div>
+          <div class="app-name">Chrome</div>
+        </div>
+        <div class="app-item" onclick="openApp('camera')">
+          <div class="app-icon" style="background:rgba(168,85,247,0.25);">📷</div>
+          <div class="app-name">Camera</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full App Window -->
+  <div class="app-window" id="app-window">
+    <div class="app-topbar">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="win-icon">📱</span>
+        <span id="win-title">App</span>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="bubble-btn" onclick="minimizeToBubble()">🫧 Bubble</button>
+        <button class="btn-secondary" style="padding:4px 9px;font-size:11px;" onclick="goHome()">✕</button>
+      </div>
+    </div>
+    <div class="app-body" id="app-body"></div>
+  </div>
+
+  <!-- Floating App Bubble (Android 17 Multitasking) -->
+  <div class="floating-bubble-icon" id="bubble-fab" onclick="toggleBubblePopup()" title="Tap to expand Floating Bubble">🫧</div>
+  <div class="bubble-popup" id="bubble-popup">
+    <div
